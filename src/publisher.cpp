@@ -15,8 +15,8 @@ int main() {
     const char* SOCKET_PATH = "/tmp/my_socket";
 
     // 1. Create the socket
-    int sock_fd = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (sock_fd == -1) {
+    const int sockFd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (sockFd == -1) {
         std::cerr << "Socket error" << std::endl;
         return 1;
     }
@@ -27,9 +27,16 @@ int main() {
     strncpy(addr.sun_path, SOCKET_PATH, sizeof(addr.sun_path) - 1);
 
     // 3. Connect
-    if (connect(sock_fd, (sockaddr*)&addr, sizeof(addr)) == -1) {
+    // Retry for a few seconds so clients can be started alongside the manager
+    int rc = -1;
+    for (int attempt = 0; attempt < 50; ++attempt) {
+        rc = connect(sockFd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
+        if (rc == 0) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    if (rc == -1) {
         std::cerr << "Error on connect" << std::endl;
-        close(sock_fd);
+        close(sockFd);
         return 1;
     }
 
@@ -37,22 +44,22 @@ int main() {
     int i=0;
     while (true) {
 
-        Message msg;
+        PublishMessage msg{};
         msg.msgType = MessageType::Publish;
         strcpy(msg.topic, "/abc");
         std::string text("Hello from the publisher " + std::to_string(i++));
         msg.msgLen = text.size();
-        msg.msg = (char*) malloc(msg.msgLen);
-        strcpy(msg.msg, text.c_str());
+        std::vector<char> payload(msg.msgLen);
+        strcpy(payload.data(), text.c_str());
 
-        write(sock_fd, &msg.msgType, 1);
-        writeExact(sock_fd, msg.topic, sizeof(msg.topic));
-        writeExact(sock_fd, &msg.msgLen, sizeof(msg.msgLen));
-        writeExact(sock_fd, msg.msg, msg.msgLen);
+        write(sockFd, &msg.msgType, 1);
+        writeExact(sockFd, msg.topic, sizeof(msg.topic));
+        writeExact(sockFd, &msg.msgLen, sizeof(msg.msgLen));
+        writeExact(sockFd, payload.data(), msg.msgLen);
 
         std::this_thread::sleep_for(std::chrono::milliseconds(1000));
     }
 
-    close(sock_fd);
+    close(sockFd);
     return 0;
 }

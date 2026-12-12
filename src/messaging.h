@@ -10,11 +10,22 @@ enum class MessageType : char {
     Unsubscribe = 'U'
 };
 
-struct Message {
+struct SubscribeMessage {
     MessageType msgType;
     char topic[TOPIC_LENGTH];
     int msgLen;
-    char* msg;
+};
+
+struct UnsubscribeMessage {
+    MessageType msgType;
+    char topic[TOPIC_LENGTH];
+    int msgLen;
+};
+
+struct PublishMessage {
+    MessageType msgType;
+    char topic[TOPIC_LENGTH];
+    int msgLen;
 };
 
 inline bool read_exact(int fd, void* buf, size_t len) {
